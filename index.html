@@ -1,0 +1,38 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="A transparent, no-API heuristic for checking answer claims against a reference policy.">
+<title>Grounded or not?</title>
+<style>
+:root{color-scheme:light;--ink:#18212f;--muted:#607080;--line:#d9e1e8;--paper:#f5f7f9;--blue:#245b8f;--green:#176b48;--amber:#895e00;--red:#a33a32}*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}main{max-width:960px;margin:0 auto;padding:48px 22px 64px}.eyebrow{font-size:.75rem;text-transform:uppercase;letter-spacing:.12em;font-weight:700;color:var(--blue)}h1{font-size:clamp(2rem,5vw,3.25rem);letter-spacing:-.04em;line-height:1.05;margin:.5rem 0 1rem}.intro{max-width:680px;color:var(--muted);margin:0 0 28px}.panel{background:white;border:1px solid var(--line);border-radius:16px;padding:24px;box-shadow:0 8px 28px #1626380a}form{display:grid;grid-template-columns:1fr 1fr;gap:20px}label{display:block;font-weight:650;margin-bottom:8px}textarea{display:block;width:100%;min-height:210px;resize:vertical;padding:13px;border:1px solid #bac6d1;border-radius:10px;font:inherit;line-height:1.5;color:var(--ink)}textarea:focus{outline:3px solid #245b8f30;border-color:var(--blue)}.help{color:var(--muted);font-size:.85rem;margin:7px 0 0}.controls{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:12px}.threshold{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:.9rem}.threshold input{width:170px}.button{border:0;border-radius:9px;padding:11px 18px;font:inherit;font-weight:700;cursor:pointer}.primary{background:var(--blue);color:#fff}.secondary{background:#edf2f6;color:var(--ink)}.results{margin-top:24px}.results:empty{display:none}.results h2{font-size:1.2rem}.claim{padding:16px;border:1px solid var(--line);border-radius:11px;margin:12px 0;background:white}.claim-head{display:flex;align-items:center;gap:9px;margin-bottom:8px}.badge{font-size:.76rem;font-weight:750;text-transform:uppercase;letter-spacing:.04em;padding:3px 8px;border-radius:999px}.supported{background:#e4f4eb;color:var(--green)}.uncertain{background:#fff2d4;color:var(--amber)}.unsupported{background:#fbe8e6;color:var(--red)}.claim p{margin:5px 0}.evidence{color:var(--muted);font-size:.92rem}.score{color:var(--muted);font-variant-numeric:tabular-nums;font-size:.86rem;margin-left:auto}.note{color:var(--muted);font-size:.9rem;border-left:3px solid #b7c8d8;padding-left:12px;margin-top:20px}.footer{color:var(--muted);font-size:.83rem;margin-top:24px}code{background:#edf2f6;padding:1px 4px;border-radius:4px}@media(max-width:700px){main{padding:30px 15px}form{grid-template-columns:1fr}.controls{grid-column:auto}.panel{padding:17px}textarea{min-height:170px}}
+</style>
+</head>
+<body>
+<main>
+<div class="eyebrow">A small, explainable baseline</div>
+<h1>Grounded or not?</h1>
+<p class="intro">Paste a reference policy and an AI answer. The checker splits the answer into claims, scores word overlap against each reference sentence, and shows the closest evidence. No account or API required.</p>
+<section class="panel" aria-label="Claim checker">
+<form id="checker-form">
+<div><label for="reference">Reference document</label><textarea id="reference" required placeholder="Paste the source policy here…">Returns ship within 3 business days. Customers may cancel before shipment for a full refund. Opened items are not eligible for return.</textarea><p class="help">Each sentence is treated as a separate evidence unit.</p></div>
+<div><label for="answer">AI answer</label><textarea id="answer" required placeholder="Paste the answer to check…">Returns ship within 3 business days. Customers may cancel for a full refund at any time. Opened items can be returned.</textarea><p class="help">Each sentence becomes one claim in the results.</p></div>
+<div class="controls"><button class="button primary" type="submit">Check claims</button><button class="button secondary" type="button" id="example">Load mixed example</button><label class="threshold" for="cutoff">Supported threshold <input id="cutoff" type="range" min="35" max="85" value="55"><output id="cutoff-value">55%</output></label></div>
+</form>
+<div id="results" class="results" aria-live="polite"></div>
+<p class="note">Heuristic, not an entailment model: overlapping words do not prove that a claim is true. Paraphrases may be missed, and negation reversals or shared policy vocabulary can fool the score. Review the evidence before relying on a verdict.</p>
+</section>
+<p class="footer">Scores are the fraction of distinct claim words found in one reference sentence. <strong>Supported</strong>: at or above the threshold; <strong>unsupported</strong>: below 20%; between them: <strong>uncertain</strong>.</p>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+function sentences(text){return text.split(/(?<=[.!?])\s+|\n+/).map(s=>s.trim()).filter(Boolean)}
+function words(text){return (text.toLocaleLowerCase().match(/[a-z0-9]+(?:'[a-z0-9]+)?/g)||[])}
+function escapeHtml(s){return s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function check(reference,answer,threshold){const sources=sentences(reference).map(text=>({text,words:new Set(words(text))}));return sentences(answer).map(claim=>{const claimWords=new Set(words(claim));let best=null,score=0;for(const source of sources){const hit=[...claimWords].filter(w=>source.words.has(w)).length;const current=claimWords.size?hit/claimWords.size:0;if(best===null||current>score){best=source;score=current}}const status=score>=threshold?'supported':score<.2?'unsupported':'uncertain';return{claim,status,evidence:best?.text||'No reference sentence available.',score}})}
+function render(){const ref=$('reference').value,answer=$('answer').value;if(!ref.trim()||!answer.trim()){$('results').innerHTML='<p>Enter both a reference and an answer to see claim verdicts.</p>';return}const threshold=Number($('cutoff').value)/100;const verdicts=check(ref,answer,threshold);$('results').innerHTML='<h2>Claim verdicts</h2>'+verdicts.map(v=>`<article class="claim"><div class="claim-head"><span class="badge ${v.status}">${v.status}</span><span class="score">${Math.round(v.score*100)}% word overlap</span></div><p><strong>Claim:</strong> ${escapeHtml(v.claim)}</p><p class="evidence"><strong>Closest reference:</strong> ${escapeHtml(v.evidence)}</p></article>`).join('')}
+$('checker-form').addEventListener('submit',e=>{e.preventDefault();render()});$('cutoff').addEventListener('input',e=>{$('cutoff-value').value=e.target.value+'%';if($('results').innerHTML)render()});$('example').addEventListener('click',()=>{$('reference').value='Returns ship within 3 business days. Customers may cancel before shipment for a full refund. Opened items are not eligible for return.';$('answer').value='Returns ship within 3 business days. Customers may cancel for a full refund at any time. Opened items can be returned.';render()});render();
+</script>
+</body>
+</html>
